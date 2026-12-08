@@ -87,6 +87,23 @@
     }
     .note h3 { margin: 0 0 6px; font-size: 15px; color: var(--ink); }
     .note p { margin: 4px 0; }
+    .brand h1 { flex: 1; min-width: 0; white-space: nowrap; font-size: clamp(19px, 5.6vw, 28px); }
+    @media (max-width: 420px) { .brand img { width: 44px; height: 44px; } .install { padding: 8px 12px; font-size: 13px; } }
+    .install {
+      border: 0; border-radius: 999px; padding: 9px 16px; font-weight: 700; font-size: 14px; cursor: pointer;
+      background: #fff; color: #0f5f56; box-shadow: 0 2px 8px rgba(0,0,0,.2); white-space: nowrap;
+    }
+    .install[hidden], .offline[hidden] { display: none; }
+    .offline { display: inline-block; margin-top: 10px; background: rgba(255,255,255,.18); padding: 2px 10px; border-radius: 999px; font-size: 12px; }
+    dialog.help {
+      width: min(460px, calc(100vw - 24px)); border: 0; border-radius: 16px; padding: 20px;
+      background: var(--surface); color: var(--ink);
+    }
+    dialog.help::backdrop { background: rgba(0,0,0,.5); }
+    dialog.help h2 { margin: 0 0 8px; font-size: 18px; }
+    dialog.help ol { padding-left: 1.4em; }
+    dialog.help li { margin: 6px 0; }
+    dialog.help button { margin-top: 8px; width: 100%; border: 0; border-radius: 12px; padding: 12px; background: var(--brand); color: var(--brand-ink); font-weight: 700; font-size: 15px; cursor: pointer; }
     footer { text-align: center; color: var(--ink-3); font-size: 12px; padding: 0 16px calc(28px + env(safe-area-inset-bottom)); }
   </style>
 </head>
@@ -96,8 +113,10 @@
       <div class="brand">
         <img src="icons/icon-192.png" alt="">
         <h1>お助けアプリズ</h1>
+        <button type="button" class="install" id="installBtn" hidden>アプリとして追加</button>
       </div>
       <p class="lead">毎日のちょっとした「困った」を助けるアプリを集めました。</p>
+      <span class="offline" id="offline" hidden>オフライン：前回の画面で動いています</span>
     </div>
   </header>
 
@@ -105,17 +124,57 @@
     <p class="count" id="count"></p>
     <div id="groups"></div>
 
-    <section class="note">
-      <h3>スマホのホーム画面に置くと便利</h3>
+    <section class="note" id="appNote">
+      <h3>アプリとして使えます</h3>
+      <p>上の「アプリとして追加」を押すと、ホーム画面にお助けアプリズのアイコンができます。全画面で開けて、一度開いたあとは電波がなくても使えます。</p>
       <p>iPhone：Safari で開いて、共有ボタン →「ホーム画面に追加」</p>
-      <p>Android：Chrome のメニュー →「ホーム画面に追加」</p>
-      <p>このページを置いておけば、ここから全部のアプリを開けます。アプリを直接置くこともできます。</p>
+      <p>Android・パソコン：Chrome / Edge で「アプリとして追加」ボタン（またはメニューの「アプリをインストール」）</p>
+      <p>Android はアイコンを長押しすると、ガチャ記録・デイリー帳などへ直接飛べます。ライダー図鑑と編成ヘルパーは別のアプリなので、それぞれのページで追加してください。</p>
     </section>
   </main>
 
   <footer>どのアプリも個人で作った非公式のファンツールです。</footer>
 
+  <dialog class="help" id="installHelp">
+    <h2>ホーム画面に追加する</h2>
+    <p>iPhone・iPad では、Safari で次の手順で追加できます。</p>
+    <ol>
+      <li>画面下（iPad は上）の <b>共有ボタン</b>（四角から矢印が出ているマーク）を押す</li>
+      <li><b>「ホーム画面に追加」</b>を選ぶ</li>
+      <li>右上の <b>「追加」</b> を押す</li>
+    </ol>
+    <p class="small">ホーム画面のアイコンから開くと、アプリのように全画面で使えます。</p>
+    <button type="button" id="helpClose">閉じる</button>
+  </dialog>
+
   <script>
+    // ---------- アプリとして使う（PWA） ----------
+    (() => {
+      if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+        navigator.serviceWorker.register('sw.js').catch((e) => console.warn('サービスワーカー登録失敗', e));
+      }
+      const off = document.getElementById('offline');
+      const sync = () => (off.hidden = navigator.onLine);
+      addEventListener('online', sync); addEventListener('offline', sync); sync();
+      const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      if (standalone) { document.getElementById('appNote').hidden = true; return; }
+      const btn = document.getElementById('installBtn');
+      const help = document.getElementById('installHelp');
+      let deferred = null;
+      // Android・パソコンの Chrome / Edge: ブラウザの「インストール」をボタンから出す
+      addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; btn.hidden = false; });
+      addEventListener('appinstalled', () => { btn.hidden = true; deferred = null; });
+      // iPhone・iPad の Safari は仕組みがないので、手順を出す
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (ios) btn.hidden = false;
+      btn.onclick = async () => {
+        if (deferred) { deferred.prompt(); await deferred.userChoice.catch(() => null); deferred = null; btn.hidden = true; }
+        else help.showModal();
+      };
+      document.getElementById('helpClose').onclick = () => help.close();
+      help.onclick = (e) => { if (e.target === help) help.close(); };
+    })();
+
     // アプリの一覧。新しいアプリを作ったらここに足す（icon は icons/apps/ に置く）
     const GROUPS = { toy: 'おもちゃ', game: 'ゲーム', life: 'くらし・たのしみ' };
     const APPS = [

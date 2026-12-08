@@ -139,3 +139,10 @@ export function riderThumb(t) {
   const no = /^\d{10}$/.test(t.pbItem || '') ? t.pbItem : (/\/(\d{10})_\d+\.jpg$/.exec(u) || [])[1];
   return no ? `${PB}m/${no}_1.jpg` : u;
 }
+
+// ---------- オフラインでも使えるようにする ----------
+// アプリを直接開いたときも、ポータルと同じサービスワーカー（otasuke-apps/sw.js）を登録する
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register(new URL('../sw.js', import.meta.url), { scope: new URL('../', import.meta.url).pathname })
+    .catch((e) => console.warn('サービスワーカー登録失敗', e));
+}

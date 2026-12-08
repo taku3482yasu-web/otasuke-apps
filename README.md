@@ -21,9 +21,17 @@
 - ライダー図鑑とは同じ github.io のアドレスなので、図鑑の `riderToy.own` / `riderToy.wish` / `riderToy.buys` と `/rider-toy/data/list.json` を読める（読むだけで書きかえない）
 - 共通の見た目と道具は `common/common.css` と `common/common.js`
 
+## アプリとして使う（PWA）
+- トップの「アプリとして追加」（Android・パソコンの Chrome / Edge）か、iPhone の Safari で「ホーム画面に追加」
+- ポータル全体が 1 つのアプリになる（中の5アプリはその中で開く）。Android はアイコン長押しで各アプリへのショートカット
+- `sw.js`（スコープ /otasuke-apps/）が画面の部品をキャッシュするので、一度開けばオフラインでも動く。
+  画面の部品はネット優先（更新はすぐ反映）、図鑑の list.json はキャッシュを先に返して裏で更新
+- アプリを足したり、キャッシュするファイルを変えたりしたら、`sw.js` の `APPS`・`SHELL_FILES` を直して `VERSION` を上げる
+
 ## アプリを足すとき
 1. フォルダを作る（`index.html`・`app.js`・`manifest.webmanifest`・`icon.svg` と PNG アイコン）
 2. トップの `index.html` の `APPS` に1つ足す（group・名前・ジャンル・アイコン・URL・説明・できること）
+3. `sw.js` の `APPS` に足して `VERSION` を上げる（オフライン用）
 
 ## 手元で動かすとき
 ES モジュールを使っているので、ファイルをダブルクリックでは動きません。`my-project` で `python -m http.server` を動かし、`http://localhost:8000/otasuke-apps/` を開きます（図鑑のデータも読めます）。
