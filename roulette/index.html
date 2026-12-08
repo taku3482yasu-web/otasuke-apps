@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>今日なに食べる？ルーレット</title>
+  <meta name="theme-color" content="#c27a00">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="../common/common.css">
+  <style>
+    :root { --brand: #b86e00; --brand-soft: #fbefd9; }
+    @media (prefers-color-scheme: dark) { :root { --brand: #f5b342; --brand-ink: #2a1800; --brand-soft: #3a2e17; } }
+    .wheel-wrap { position: relative; width: min(86vw, 360px); aspect-ratio: 1; margin: 6px auto 14px; }
+    .wheel-wrap canvas { width: 100%; height: 100%; display: block; }
+    .pointer { position: absolute; top: -6px; left: 50%; transform: translateX(-50%); width: 0; height: 0;
+      border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 26px solid var(--ink); filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
+    .result { text-align: center; min-height: 92px; }
+    .result .name { font-size: 30px; font-weight: 900; color: var(--brand); line-height: 1.3; }
+    .spin { font-size: 18px; padding: 14px; }
+    .item-row input[type=text] { flex: 1; min-width: 0; }
+    .rank { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header class="appbar">
+    <a class="back" href="../">← お助けアプリズ</a>
+    <h1>今日なに食べる？</h1>
+  </header>
+
+  <main>
+    <section class="view" id="view-spin"></section>
+    <section class="view" id="view-items" hidden></section>
+    <section class="view" id="view-history" hidden></section>
+  </main>
+
+  <nav class="tabs">
+    <button data-tab="spin" class="on"><span class="ti">◎</span>ルーレット</button>
+    <button data-tab="items"><span class="ti">✎</span>候補</button>
+    <button data-tab="history"><span class="ti">☰</span>食べた記録</button>
+  </nav>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

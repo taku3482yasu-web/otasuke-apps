@@ -58,6 +58,9 @@
     h1 { margin: 0; font-size: 28px; letter-spacing: .04em; }
     .lead { margin: 12px 0 0; color: #d6ece8; font-size: 15px; }
     main { padding: 22px 16px 40px; }
+    .group-title { font-size: 16px; margin: 26px 4px 12px; display: flex; align-items: center; gap: 8px; }
+    .group-title:first-child { margin-top: 4px; }
+    .group-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
     .count { color: var(--ink-3); font-size: 13px; margin: 0 4px 12px; }
     .apps { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); padding: 0; margin: 0; list-style: none; }
     .app {
@@ -100,7 +103,7 @@
 
   <main class="wrap">
     <p class="count" id="count"></p>
-    <ul class="apps" id="apps"></ul>
+    <div id="groups"></div>
 
     <section class="note">
       <h3>スマホのホーム画面に置くと便利</h3>
@@ -114,8 +117,10 @@
 
   <script>
     // アプリの一覧。新しいアプリを作ったらここに足す（icon は icons/apps/ に置く）
+    const GROUPS = { toy: 'おもちゃ', game: 'ゲーム', life: 'くらし・たのしみ' };
     const APPS = [
       {
+        group: 'toy',
         name: 'ライダーおもちゃ図鑑',
         genre: 'おもちゃ情報',
         icon: 'icons/apps/rider-toy.png',
@@ -124,6 +129,16 @@
         feats: ['毎日自動更新', '予約締切アラート', '発売カレンダー', 'ほしいもの・持ってる記録'],
       },
       {
+        group: 'toy',
+        name: 'おもちゃ 買ったあと帳',
+        genre: 'おもちゃの管理',
+        icon: 'toybox/icon-192.png',
+        url: 'toybox/',
+        desc: '届いた日・しまった場所・箱の有無・写真を記録。ライダー図鑑で「持ってる」にした商品が自動で並びます。',
+        feats: ['図鑑とつながる', '置き場所さがし', '写真メモ', '支払いチェック'],
+      },
+      {
+        group: 'game',
         name: 'アークナイツ編成ヘルパー',
         genre: 'ゲームの攻略',
         icon: 'icons/apps/ark-helper.svg',
@@ -131,11 +146,46 @@
         desc: '手持ちのキャラを登録して、編成の足りない役割をチェック。ステージの敵の構成から使えるキャラを教えてくれます（日本版）。',
         feats: ['手持ちの保存', '新キャラ自動追加', 'ステージ分析', 'おまかせ編成'],
       },
+      {
+        group: 'game',
+        name: 'ガチャ・課金 記録帳',
+        genre: 'お金の管理',
+        icon: 'gacha/icon-192.png',
+        url: 'gacha/',
+        desc: '回した回数・課金した金額・当たりを記録。天井まであと何回か、今月いくら使ったかがすぐわかります。',
+        feats: ['天井カウンター', '月の予算', '月ごとのグラフ', 'ゲームごとの合計'],
+      },
+      {
+        group: 'game',
+        name: 'デイリー・イベント帳',
+        genre: 'やることチェック',
+        icon: 'daily/icon-192.png',
+        url: 'daily/',
+        desc: '毎日・毎週やることのチェックリスト。リセット時刻で自動で外れます。イベントの残り時間も一目でわかります。',
+        feats: ['自動リセット', 'イベント残り時間', '複数ゲーム対応'],
+      },
+      {
+        group: 'life',
+        name: '楽しみカレンダー',
+        genre: '予定',
+        icon: 'calendar/icon-192.png',
+        url: 'calendar/',
+        desc: 'ゲーム・おもちゃ・映画の楽しみな日を1か所に。図鑑の発売月や予約締切、デイリー帳のイベントも自動で出ます。',
+        feats: ['あと何日', '月のカレンダー', '図鑑・デイリー帳とつながる', 'スマホのカレンダーへ'],
+      },
+      {
+        group: 'life',
+        name: '今日なに食べる？ルーレット',
+        genre: 'おたのしみ',
+        icon: 'roulette/icon-192.png',
+        url: 'roulette/',
+        desc: '迷ったらルーレットにおまかせ。最近食べたものは出にくくなります。候補を変えれば何にでも使えます。',
+        feats: ['タグでしぼる', '最近のものは出にくく', '食べた記録'],
+      },
     ];
 
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    document.getElementById('count').textContent = `${APPS.length}個のアプリ`;
-    document.getElementById('apps').innerHTML = APPS.map((a) => `
+    const card = (a) => `
       <li class="app">
         <div class="app-head">
           <img src="${esc(a.icon)}" alt="" width="64" height="64">
@@ -144,7 +194,12 @@
         <p class="desc">${esc(a.desc)}</p>
         <ul class="feats">${a.feats.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
         <a class="open" href="${esc(a.url)}">開く</a>
-      </li>`).join('');
+      </li>`;
+    document.getElementById('count').textContent = `${APPS.length}個のアプリ`;
+    document.getElementById('groups').innerHTML = Object.entries(GROUPS)
+      .map(([k, name]) => [name, APPS.filter((a) => a.group === k)])
+      .filter(([, list]) => list.length)
+      .map(([name, list]) => `<h2 class="group-title">${esc(name)}</h2><ul class="apps">${list.map(card).join('')}</ul>`).join('');
   </script>
 </body>
 </html>

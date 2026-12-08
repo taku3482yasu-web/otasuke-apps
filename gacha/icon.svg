@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#6a3aa8"/>
+  <!-- カプセルトイの機械 -->
+  <circle cx="256" cy="196" r="126" fill="#e9defa"/>
+  <circle cx="200" cy="230" r="34" fill="#ff8fb1"/><circle cx="270" cy="250" r="32" fill="#7cc8ff"/>
+  <circle cx="320" cy="196" r="30" fill="#ffd34d"/><circle cx="230" cy="166" r="30" fill="#8de3a8"/>
+  <circle cx="290" cy="130" r="26" fill="#ffb26b"/>
+  <path d="M182 110a96 96 0 0 1 60-30" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"/>
+  <rect x="150" y="300" width="212" height="150" rx="22" fill="#ff5d8f"/>
+  <circle cx="300" cy="360" r="28" fill="#fff0f5"/><rect x="290" y="340" width="20" height="40" rx="6" fill="#c2306a"/>
+  <rect x="184" y="390" width="70" height="40" rx="10" fill="#3d1f66"/>
+</svg>

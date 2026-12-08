@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>楽しみカレンダー</title>
+  <meta name="theme-color" content="#b8325a">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="../common/common.css">
+  <style>
+    :root { --brand: #b8325a; --brand-soft: #fae6ec; }
+    @media (prefers-color-scheme: dark) { :root { --brand: #f27a9c; --brand-ink: #330614; --brand-soft: #3a1f28; } }
+    .cat { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .when { width: 62px; flex: none; text-align: center; }
+    .when .d { font-size: 20px; font-weight: 800; line-height: 1.1; }
+    .when .w { font-size: 11px; color: var(--ink-3); }
+    .cnt { font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .month-items { background: var(--brand-soft); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+    .grid .hd { text-align: center; font-size: 12px; color: var(--ink-3); padding: 4px 0; }
+    .grid .day { min-height: 54px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--line); padding: 3px; font-size: 12px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 2px; }
+    .grid .day.other { opacity: .35; }
+    .grid .day.today { border-color: var(--brand); border-width: 2px; }
+    .grid .day.sel { background: var(--brand-soft); }
+    .grid .day .dots { display: flex; flex-wrap: wrap; gap: 2px; }
+    .grid .day .dots i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+    .grid .sun { color: #d33; } .grid .sat { color: #36c; }
+    .cal-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .cal-head b { flex: 1; text-align: center; font-size: 17px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header class="appbar">
+    <a class="back" href="../">← お助けアプリズ</a>
+    <h1>楽しみカレンダー</h1>
+    <button class="icon-btn" id="addBtn">＋予定</button>
+  </header>
+
+  <main>
+    <section class="view" id="view-list"></section>
+    <section class="view" id="view-cal" hidden></section>
+    <section class="view" id="view-settings" hidden></section>
+  </main>
+
+  <nav class="tabs">
+    <button data-tab="list" class="on"><span class="ti">★</span>これから</button>
+    <button data-tab="cal"><span class="ti">▦</span>カレンダー</button>
+    <button data-tab="settings"><span class="ti">⚙</span>設定</button>
+  </nav>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

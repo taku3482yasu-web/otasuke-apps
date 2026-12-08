@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>デイリー・イベント帳</title>
+  <meta name="theme-color" content="#2a62c4">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="../common/common.css">
+  <style>
+    :root { --brand: #2a62c4; --brand-soft: #e5edfa; }
+    @media (prefers-color-scheme: dark) { :root { --brand: #7aa7f5; --brand-ink: #071a3b; --brand-soft: #1d2638; } }
+    .task { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--line); cursor: pointer; user-select: none; }
+    .task:first-child { border-top: 0; }
+    .task input { width: 22px; height: 22px; accent-color: var(--brand); flex: none; }
+    .task.done .tname { color: var(--ink-3); text-decoration: line-through; }
+    .tname { flex: 1; }
+    .game-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .game-head .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .progress { height: 6px; background: var(--surface-2); border-radius: 4px; overflow: hidden; margin: 2px 0 6px; }
+    .progress i { display: block; height: 100%; background: var(--ok); }
+    .ev { border-left: 4px solid var(--line); padding-left: 10px; }
+    .ev.soon { border-color: var(--ng); }
+    .ev.near { border-color: var(--warn); }
+    .left { font-weight: 800; white-space: nowrap; }
+    .allclear { text-align: center; padding: 12px; color: var(--ok); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header class="appbar">
+    <a class="back" href="../">← お助けアプリズ</a>
+    <h1>デイリー・イベント帳</h1>
+    <button class="icon-btn" id="addEvent">＋イベント</button>
+  </header>
+
+  <main>
+    <section class="view" id="view-today"></section>
+    <section class="view" id="view-events" hidden></section>
+    <section class="view" id="view-settings" hidden></section>
+  </main>
+
+  <nav class="tabs">
+    <button data-tab="today" class="on"><span class="ti">☑</span>今日</button>
+    <button data-tab="events"><span class="ti">⏳</span>イベント</button>
+    <button data-tab="settings"><span class="ti">⚙</span>ゲームと設定</button>
+  </nav>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

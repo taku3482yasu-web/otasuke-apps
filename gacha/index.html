@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ガチャ・課金 記録帳</title>
+  <meta name="theme-color" content="#6a3aa8">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="../common/common.css">
+  <style>
+    :root { --brand: #6a3aa8; --brand-soft: #efe7f9; }
+    @media (prefers-color-scheme: dark) { :root { --brand: #a77ce6; --brand-ink: #1b0b33; --brand-soft: #2a2238; } }
+    .sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .sum .k { font-size: 12px; color: var(--ink-3); }
+    .sum .v { font-size: 20px; font-weight: 800; }
+    .pity { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+    .meter { grid-column: 1 / -1; height: 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .meter i { display: block; height: 100%; background: var(--brand); }
+    .meter.near i { background: var(--warn); }
+    .counter { display: flex; align-items: center; gap: 6px; }
+    .counter output { min-width: 64px; text-align: center; font-size: 28px; font-weight: 800; }
+    .budget-track { height: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 6px; }
+    .budget-track i { display: block; height: 100%; background: var(--ok); }
+    .budget-track.over i { background: var(--ng); }
+    .budget-track.near i { background: var(--warn); }
+  </style>
+</head>
+<body>
+  <header class="appbar">
+    <a class="back" href="../">← お助けアプリズ</a>
+    <h1>ガチャ・課金 記録帳</h1>
+  </header>
+
+  <main>
+    <section class="view" id="view-home"></section>
+    <section class="view" id="view-log" hidden></section>
+    <section class="view" id="view-graph" hidden></section>
+    <section class="view" id="view-settings" hidden></section>
+  </main>
+
+  <nav class="tabs">
+    <button data-tab="home" class="on"><span class="ti">✚</span>記録</button>
+    <button data-tab="log"><span class="ti">☰</span>履歴</button>
+    <button data-tab="graph"><span class="ti">▥</span>グラフ</button>
+    <button data-tab="settings"><span class="ti">⚙</span>設定</button>
+  </nav>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
