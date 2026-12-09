@@ -8,7 +8,7 @@
 //
 // キャッシュの形を変えたときや、アプリを足したときは VERSION を上げる（古いキャッシュが消える）
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = `otasuke-shell-${VERSION}`;
 const DATA = `otasuke-data-${VERSION}`;
 const APPS = ['gacha', 'toybox', 'daily', 'calendar', 'roulette'];
@@ -24,6 +24,8 @@ const SHELL_FILES = [
   './icons/apps/ark-helper.svg',
   './common/common.css',
   './common/common.js',
+  './gacha/gameinfo.js',
+  './roulette/random.js',
   ...APPS.flatMap((a) => [`./${a}/`, `./${a}/app.js`, `./${a}/manifest.webmanifest`, `./${a}/icon-192.png`, `./${a}/icon-180.png`]),
 ];
 const RIDER_DATA = '/rider-toy/data/list.json';

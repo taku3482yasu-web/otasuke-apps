@@ -1,7 +1,9 @@
-import { $, $$, esc, uid, yen, num, store, ymd, ym, fmtDate, fmtMonth, toast, openSheet, closeSheet, setupTabs, backupHtml, bindBackup } from '../common/common.js';
+import { $, $$, esc, uid, yen, num, store, ymd, ym, fmtDate, fmtMonth, toast, openSheet, closeSheet, setupTabs, backupHtml, bindBackup, readRaw } from '../common/common.js';
+import { findGame, buildInfo, pageByTitle, knownOf } from './gameinfo.js';
 
 // ===== 保存 =====
-// games: [{id, name, unit, perPull, pity}]  unit=通貨の名前 perPull=1回に使う量 pity=天井(回・0はなし)
+// games: [{id, name, unit, perPull, pity, info, cands}]  unit=通貨の名前 perPull=1回に使う量 pity=天井(回・0はなし)
+//   info=取ってきたゲームの情報（gameinfo.js の buildInfo）cands=ぴったりの記事がないときの候補
 // logs:  [{id, date, game, pulls, hit, hitAt, hitName, yen, note, at}]
 //   pulls=回した回数 hit=当たりが出た hitAt=何回目で出たか yen=課金した金額 at=記録した時刻(並び順用)
 const db = store('gacha');
@@ -85,6 +87,8 @@ function renderHome() {
       ? `当たりまで平均 <b>${Math.round(p.hits.reduce((s, h) => s + h.n, 0) / p.hits.length)}</b> 回（${p.hits.length}回の当たりから）`
       : '当たりを記録すると、当たりまでの平均回数が出ます'}${g.pity ? '' : '・天井の回数は設定タブで入れられます'}</p></div>`;
 
+  html += infoCard(g);
+
   // 入力
   const cost = g.perPull ? draft.pulls * g.perPull : 0;
   html += `<div class="card"><h3>記録する</h3>
@@ -141,6 +145,87 @@ function renderHome() {
     toast(yenV && pulls ? '記録しました' : yenV ? '課金を記録しました' : `${pulls}回を記録しました`);
   };
   bindLogRows(v);
+  bindInfo(v, g);
+  if (!g.info && !g.cands && !g.infoTried && navigator.onLine) fetchInfo(g);   // 前からあるゲームも、はじめて開いたときに取る
+}
+
+// ===== ゲームの情報（Wikipedia・Wikidata）とイベント =====
+const loading = new Set();
+async function fetchInfo(g, title = null) {
+  if (loading.has(g.id)) return;
+  loading.add(g.id); g.infoTried = true; rerenderHome();
+  try {
+    if (title) { const p = await pageByTitle(title); g.info = p ? await buildInfo(p) : null; delete g.cands; }
+    else {
+      const { page, cands } = await findGame(g.name);
+      if (page) { g.info = await buildInfo(page); delete g.cands; }
+      else { delete g.info; g.cands = cands; }
+    }
+  } catch { toast('ゲームの情報を取れませんでした（電波を確かめてください）'); }
+  loading.delete(g.id); saveGames(); rerenderHome();
+}
+const rerenderHome = () => { if (current === 'home') renderHome(); };
+
+const normName = (s) => String(s || '').toLowerCase().replace(/[\s・:：\-ー〜~『』「」]/g, '');
+// デイリー帳に入れた、このゲームのまだ終わっていないイベント
+function dailyEvents(g) {
+  const dg = readRaw('otasuke.daily.games', []) || [];
+  const names = [g.name, g.info?.title].map(normName).filter(Boolean);
+  const ids = new Set(dg.filter((x) => { const n = normName(x.name); return names.some((m) => n && (n === m || n.includes(m) || m.includes(n))); }).map((x) => x.id));
+  const now = new Date();
+  return (readRaw('otasuke.daily.events', []) || []).filter((e) => ids.has(e.game) && !e.cleared && (!e.end || new Date(e.end) >= now))
+    .sort((a, b) => (a.end || '9').localeCompare(b.end || '9'));
+}
+function leftText(end) {
+  if (!end) return '';
+  const ms = new Date(end) - new Date(); const d = Math.floor(ms / 86400e3); const h = Math.floor(ms / 3600e3);
+  return d >= 1 ? `あと${d}日` : h >= 1 ? `あと${h}時間` : 'まもなく終了';
+}
+
+function infoCard(g) {
+  const q = encodeURIComponent(g.info?.title || g.name);
+  const links = [
+    g.info?.official && `<a href="${esc(g.info.official)}" target="_blank" rel="noopener">公式サイト</a>`,
+    g.info?.x && `<a href="https://x.com/${esc(encodeURIComponent(g.info.x))}" target="_blank" rel="noopener">公式 X（@${esc(g.info.x)}）</a>`,
+    `<a href="https://x.com/search?q=${q}%20%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88&f=live" target="_blank" rel="noopener">X で最新のイベントを探す</a>`,
+    `<a href="https://www.google.com/search?q=${q}%20%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88%20%E9%96%8B%E5%82%AC%E4%B8%AD&tbs=qdr:w" target="_blank" rel="noopener">開催中のイベントを検索（この1週間）</a>`,
+    `<a href="https://www.youtube.com/results?search_query=${q}%20%E6%96%B0%E3%82%A4%E3%83%99%E3%83%B3%E3%83%88&sp=CAI%253D" target="_blank" rel="noopener">YouTube で新イベントの動画</a>`,
+  ].filter(Boolean);
+  let h = `<div class="card ginfo"><div class="row"><h3 class="grow">${esc(g.name)} の情報</h3>
+    ${loading.has(g.id) ? '<span class="tiny muted">取得中…</span>' : '<button class="btn small ghost" data-info-reload>取り直す</button>'}</div>`;
+  if (g.info) {
+    const i = g.info;
+    const meta = [i.dev && `開発：${esc(i.dev)}`, i.pub && `発売：${esc(i.pub)}`, i.release && `リリース：${esc(i.release.replace(/^(\d+)-(\d+)-(\d+)$/, (m, y, mo, d) => `${y}年${+mo}月${+d}日`).replace(/^(\d+)-(\d+)$/, (m, y, mo) => `${y}年${+mo}月`))}`].filter(Boolean);
+    h += `<div class="ginfo-body">${i.thumb ? `<img src="${esc(i.thumb)}" alt="" loading="lazy">` : ''}<div>
+      ${i.title !== g.name ? `<div class="tiny muted">Wikipedia「${esc(i.title)}」</div>` : ''}
+      ${meta.length ? `<div class="tiny">${meta.join('<br>')}</div>` : ''}
+      <p class="small">${esc(i.extract.length > 180 ? i.extract.slice(0, 180) + '…' : i.extract)}</p>
+      <a class="tiny" href="${esc(i.url)}" target="_blank" rel="noopener">Wikipedia で続きを読む</a>
+      <button class="btn small ghost" data-info-other style="margin-left:6px">違うゲームだった</button></div></div>`;
+  } else if (g.cands?.length) {
+    h += `<p class="small">ぴったりの記事が見つかりませんでした。この中にありますか？</p><ul class="list">${g.cands.map((c) =>
+      `<li class="tap" data-info-pick="${esc(c.title)}"><div class="main"><div class="title">${esc(c.title)}</div><div class="tiny muted">${esc(c.snippet.slice(0, 60))}…</div></div><span class="muted">›</span></li>`).join('')}</ul>`;
+  } else if (g.infoTried && !loading.has(g.id)) {
+    h += '<p class="small muted">Wikipedia にこのゲームの記事が見つかりませんでした。下のリンクから調べられます。</p>';
+  }
+  const ev = dailyEvents(g);
+  h += `<h3 style="margin-top:12px">直近のイベント</h3>${ev.length
+    ? `<ul class="list">${ev.slice(0, 5).map((e) => `<li><div class="main"><div class="title">${esc(e.name)}</div>
+        <div class="tiny muted">${e.end ? `${fmtDate(e.end.slice(0, 10))} ${e.end.slice(11, 16)} まで` : '終わりの日なし'}${e.memo ? '・' + esc(e.memo) : ''}</div></div>
+        <span class="tiny ${e.end && new Date(e.end) - new Date() < 3 * 86400e3 ? 'warn-text' : 'muted'}">${leftText(e.end)}</span></li>`).join('')}</ul>`
+    : '<p class="tiny muted">デイリー帳にこのゲームのイベントを入れると、ここに終わりが近い順に出ます。</p>'}
+    <div class="ginfo-links">${links.join('')}<a href="../daily/">デイリー帳でイベントを入れる ›</a></div>
+    <p class="tiny muted">ゲームの説明は Wikipedia・Wikidata から（CC BY-SA）。最新のイベントを自動で集めて配っている自由に使える情報源がないため、イベントは公式・X・検索で確かめてデイリー帳に入れる形です。</p></div>`;
+  return h;
+}
+function bindInfo(v, g) {
+  const r = $('[data-info-reload]', v); if (r) r.onclick = () => fetchInfo(g, g.info?.title || null);
+  const o = $('[data-info-other]', v); if (o) o.onclick = async () => {
+    const t = prompt('Wikipedia の記事の名前（空ならゲームの名前で探し直す）', '');
+    if (t === null) return;
+    if (t.trim()) fetchInfo(g, t.trim()); else { delete g.info; fetchInfo(g); }
+  };
+  $$('[data-info-pick]', v).forEach((li) => (li.onclick = () => fetchInfo(g, li.dataset.infoPick)));
 }
 
 function logRow(l) {
@@ -276,12 +361,26 @@ function openGameEditor(id) {
       <div class="field"><label>1回に使う量</label><input type="number" id="gPer" min="0" value="${g.perPull || ''}" placeholder="例：600"></div></div>
     <div class="field"><label>天井の回数（ないなら空）</label><input type="number" id="gPity" min="0" value="${g.pity || ''}" placeholder="例：300"></div>
     <p class="tiny muted">天井はゲームやガチャによって違うので、自分の遊んでいるガチャに合わせて入れてください。</p>
+    <p class="tiny ok-text" id="gKnown" hidden></p>
     <div class="row"><button class="btn" id="gSave">保存</button>${id && games.length > 1 ? '<button class="btn danger right" id="gDel">削除</button>' : ''}</div>`);
+  // よく遊ばれているゲームなら、空の欄に目安を入れる
+  $('#gName', box).onchange = () => {
+    const k = knownOf($('#gName').value); if (!k) return;
+    const filled = [];
+    if (!$('#gUnit').value) { $('#gUnit').value = k.unit; filled.push('通貨'); }
+    if (!$('#gPer').value) { $('#gPer').value = k.perPull; filled.push('1回の量'); }
+    if (!$('#gPity').value && k.pity) { $('#gPity').value = k.pity; filled.push('天井'); }
+    if (filled.length) { const n = $('#gKnown'); n.hidden = false; n.textContent = `${filled.join('・')}に目安を入れました（ガチャの種類で違うことがあるので確かめてください）`; }
+  };
   $('#gSave', box).onclick = () => {
     const name = $('#gName').value.trim(); if (!name) return toast('名前を入れてください');
+    const renamed = !id || g.name !== name;
     const vals = { name, unit: $('#gUnit').value.trim(), perPull: Math.max(0, Number($('#gPer').value) || 0), pity: Math.max(0, Math.round(Number($('#gPity').value) || 0)) };
-    if (id) Object.assign(g, vals); else { const n = { id: uid(), ...vals }; games.push(n); ui.game = n.id; saveUi(); }
+    let target = g;
+    if (id) Object.assign(g, vals); else { target = { id: uid(), ...vals }; games.push(target); ui.game = target.id; saveUi(); }
+    if (renamed) { delete target.info; delete target.cands; delete target.infoTried; }
     saveGames(); closeSheet(); renderAll(); toast('保存しました');
+    if (renamed) fetchInfo(target);
   };
   const del = $('#gDel', box);
   if (del) del.onclick = () => {

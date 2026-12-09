@@ -1,8 +1,10 @@
 import { $, $$, esc, uid, store, ymd, fmtDate, daysUntil, toast, setupTabs, backupHtml, bindBackup } from '../common/common.js';
+import { gatherCandidates, pickSome } from './random.js';
 
 // ===== 保存 =====
 // lists:   [{id, name, items:[{id, name, tags:[]}]}]  ルーレットの種類（晩ごはん・お昼・休みの日 など）
-// history: [{id, date, list, name}]  「これにする！」で決めたもの
+// history: [{id, date, list, name, theme}]  「これにする！」で決めたもの（ランダムモードは list='random'・theme=お題）
+// ui.mode: 'normal' | 'random'（中身ひみつ）、ui.theme: ランダムのお題、ui.themes: 最近のお題
 // opt:     { avoidDays: 最近食べたものを出にくくする日数 }
 const db = store('roulette');
 const FOOD = [
@@ -57,7 +59,7 @@ function drawWheel() {
   segs.forEach((s, i) => {
     const sw = (s.w / total) * Math.PI * 2;
     ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r - 4, a, a + sw); ctx.closePath();
-    ctx.fillStyle = PALETTE[i % PALETTE.length]; ctx.globalAlpha = s.recent ? 0.45 : 1; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = s.hidden ? (i % 2 ? '#8f7cd6' : '#6f9be8') : PALETTE[i % PALETTE.length]; ctx.globalAlpha = s.recent ? 0.45 : 1; ctx.fill(); ctx.globalAlpha = 1;
     ctx.strokeStyle = dark ? '#111716' : '#fff'; ctx.lineWidth = size / 160; ctx.stroke();
     // 文字（細すぎるところは省く）
     if (sw > 0.12) {
@@ -65,7 +67,8 @@ function drawWheel() {
       ctx.fillStyle = '#1f1a10'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       const fs = Math.min(size / 20, (sw * r) / 2.2);
       ctx.font = `700 ${fs}px system-ui, "Hiragino Sans", "Yu Gothic UI", sans-serif`;
-      const txt = s.name.length > 8 ? s.name.slice(0, 7) + '…' : s.name;
+      const txt = s.hidden ? '？' : s.name.length > 8 ? s.name.slice(0, 7) + '…' : s.name;
+      if (s.hidden) ctx.fillStyle = '#fff';
       ctx.fillText(txt, r - size / 22, 0); ctx.restore();
     }
     a += sw;
@@ -80,12 +83,74 @@ function pointing() {
   return segs[segs.length - 1];
 }
 
+const modeSeg = () => `<div class="seg-mode"><button class="chip ${ui.mode !== 'random' ? 'on' : ''}" data-mode="normal">いつもの</button><button class="chip ${ui.mode === 'random' ? 'on' : ''}" data-mode="random">🎲 ランダム（中身ひみつ）</button></div>`;
+function bindMode(v) {
+  $$('[data-mode]', v).forEach((b) => (b.onclick = () => { if (spinning) return; ui.mode = b.dataset.mode; picked = null; angle = 0; save(); renderSpin(); }));
+}
+
+// ===== ランダムモード：お題だけ入れて、何が候補か知らないまま回す =====
+let rnd = null;   // { theme, items:[8つ], all:候補ぜんぶの数, from, url } まわす前に毎回作り直す
+const HIDDEN = Array.from({ length: 8 }, () => ({ name: '？', w: 1, hidden: true }));
+function renderRandom() {
+  const v = $('#view-spin');
+  segs = rnd && picked ? rnd.items.map((name) => ({ name, w: 1, hidden: true })) : HIDDEN;
+  const themes = (ui.themes || []).slice(0, 8);
+  v.innerHTML = `${modeSeg()}
+    <div class="field" style="margin:8px 0"><label>何のルーレット？</label>
+      <div class="row"><input type="text" id="theme" value="${esc(ui.theme || '')}" placeholder="例：晩ごはん、休みの日、おやつ、ラーメン、戦国武将" style="flex:1;min-width:0"></div></div>
+    ${themes.length ? `<div class="chips" style="margin-bottom:6px"><span class="small muted" style="align-self:center">最近：</span>${themes.map((t) => `<button class="chip" data-theme="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+    <div class="wheel-wrap"><canvas id="wheel" aria-label="中身ひみつのルーレット"></canvas><div class="pointer"></div></div>
+    <div class="result" id="result" aria-live="polite">${picked ? randomResultHtml(picked) : '<p class="small muted">候補は止まるまでひみつ。まわすたびに中身が入れかわります</p>'}</div>
+    <button class="btn block spin" id="spin">${picked ? 'もう一回（中身も入れかえ）' : 'まわす！'}</button>`;
+  drawWheel();
+  bindMode(v);
+  $('#theme').onchange = (e) => { ui.theme = e.target.value.trim(); save(); };
+  $('#theme').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) $('#spin').click(); };
+  $$('[data-theme]', v).forEach((b) => (b.onclick = () => { ui.theme = b.dataset.theme; $('#theme').value = ui.theme; save(); }));
+  $('#spin').onclick = spinRandom;
+  bindRandomResult();
+}
+async function spinRandom() {
+  if (spinning) return;
+  const theme = $('#theme').value.trim();
+  if (!theme) return toast('何のルーレットか入れてください');
+  ui.theme = theme; ui.themes = [theme, ...(ui.themes || []).filter((t) => t !== theme)].slice(0, 12); save();
+  const btn = $('#spin'); btn.disabled = true; btn.textContent = '候補を集めています…';
+  let got = null;
+  try { got = await gatherCandidates(theme, lists); } catch { /* 下で知らせる */ }
+  if (!got || got.items.length < 2) {
+    btn.disabled = false; btn.textContent = 'まわす！';
+    return toast(navigator.onLine ? `「${theme}」の候補が見つかりませんでした。言い方を変えてみてください` : '電波がないので、単語集にあるお題（ごはん・おやつ・遊び など）だけ使えます');
+  }
+  rnd = { theme, items: pickSome(got.items, 8), all: new Set(got.items).size, from: got.from, url: got.url };
+  segs = rnd.items.map((name) => ({ name, w: 1, hidden: true }));
+  picked = null; angle %= Math.PI * 2;
+  spin(() => { $('#result').innerHTML = randomResultHtml(picked); $('#spin').textContent = 'もう一回（中身も入れかえ）'; bindRandomResult(); });
+}
+function randomResultHtml(p) {
+  return `<div class="small muted">「${esc(rnd.theme)}」は…</div><div class="name">${esc(p.name)}</div>
+    <div class="row" style="justify-content:center;margin-top:8px"><button class="btn" id="decide">これにする！</button></div>
+    <details class="small" style="margin-top:8px"><summary>ほかの候補を見る</summary>
+      <p>${rnd.items.map((n) => (n === p.name ? `<b>${esc(n)}</b>` : esc(n))).join('、')}</p>
+      <p class="tiny muted">${esc(rnd.from)}（${rnd.all}個の中から8個）${rnd.url ? ` <a href="${esc(rnd.url)}" target="_blank" rel="noopener">記事</a>` : ''}</p></details>`;
+}
+function bindRandomResult() {
+  const d = $('#decide'); if (!d) return;
+  d.onclick = () => {
+    history.unshift({ id: uid(), date: ymd(), list: 'random', theme: rnd.theme, name: picked.name });
+    history = history.slice(0, 500); save();
+    toast(`「${picked.name}」に決定！記録しました`);
+    picked = null; renderSpin();
+  };
+}
+
 function renderSpin() {
+  if (ui.mode === 'random') return renderRandom();
   const v = $('#view-spin');
   const l = curList();
   segs = candidates();
   const tags = tagsOf(l);
-  v.innerHTML = `<div class="chips" style="margin-bottom:8px">${lists.map((x) => `<button class="chip ${x.id === l.id ? 'on' : ''}" data-list="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+  v.innerHTML = `${modeSeg()}<div class="chips" style="margin-bottom:8px">${lists.map((x) => `<button class="chip ${x.id === l.id ? 'on' : ''}" data-list="${x.id}">${esc(x.name)}</button>`).join('')}</div>
     ${tags.length ? `<div class="chips" style="margin-bottom:6px"><span class="small muted" style="align-self:center">しぼる：</span>${tags.map((t) => `<button class="chip ${(ui.tags || []).includes(t) ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
     <div class="wheel-wrap"><canvas id="wheel" aria-label="ルーレット"></canvas><div class="pointer"></div></div>
     <div class="result" id="result" aria-live="polite">${picked ? resultHtml(picked) : `<p class="small muted">${segs.length}個の候補から選びます${segs.some((s) => s.recent) ? `<br>うすい色は最近（${opt.avoidDays}日以内）食べたもの。出にくくしています` : ''}</p>`}</div>
@@ -97,7 +162,8 @@ function renderSpin() {
     const t = b.dataset.tag; ui.tags = (ui.tags || []).includes(t) ? ui.tags.filter((x) => x !== t) : [...(ui.tags || []), t];
     picked = null; save(); renderSpin();
   }));
-  $('#spin').onclick = spin;
+  $('#spin').onclick = () => spin();
+  bindMode(v);
   bindResult();
 }
 function resultHtml(p) {
@@ -113,7 +179,7 @@ function bindResult() {
     picked = null; renderSpin();
   };
 }
-function spin() {
+function spin(onDone = null) {
   if (spinning || segs.length < 2) return;
   spinning = true; picked = null;
   $('#result').innerHTML = '<div class="small muted">まわっています…</div>'; $('#spin').disabled = true;
@@ -128,9 +194,11 @@ function spin() {
     if (k < 1) return requestAnimationFrame(step);
     spinning = false; picked = pointing();
     angle %= Math.PI * 2;
-    $('#result').innerHTML = resultHtml(picked); $('#spin').disabled = false; $('#spin').textContent = 'もう一回';
-    bindResult();
+    $('#spin').disabled = false;
     navigator.vibrate?.(30);
+    if (onDone) return onDone();
+    $('#result').innerHTML = resultHtml(picked); $('#spin').textContent = 'もう一回';
+    bindResult();
   };
   requestAnimationFrame(step);
 }
@@ -183,18 +251,21 @@ function renderItems() {
 }
 
 // ===== 食べた記録 =====
+let histRandom = false;
 function renderHistory() {
   const v = $('#view-history');
-  const l = curList();
+  const l = histRandom ? { id: 'random' } : curList();
   const hs = history.filter((h) => h.list === l.id);
   const count = {};
   hs.filter((h) => -daysUntil(h.date) < 30).forEach((h) => (count[h.name] = (count[h.name] || 0) + 1));
   const rank = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 10);
-  v.innerHTML = `<div class="chips" style="margin-bottom:10px">${lists.map((x) => `<button class="chip ${x.id === l.id ? 'on' : ''}" data-list="${x.id}">${esc(x.name)}</button>`).join('')}</div>
+  v.innerHTML = `<div class="chips" style="margin-bottom:10px">${lists.map((x) => `<button class="chip ${x.id === l.id ? 'on' : ''}" data-list="${x.id}">${esc(x.name)}</button>`).join('')}
+      <button class="chip ${histRandom ? 'on' : ''}" data-hrandom>🎲 ランダム</button></div>
     ${rank.length ? `<div class="card"><h3>この30日でよく決まったもの</h3><div class="rank">${rank.map(([n, c], i) => `<span>${i + 1}. ${esc(n)}</span><b>${c}回</b>`).join('')}</div></div>` : ''}
-    <div class="card"><h3>記録</h3>${hs.length ? `<ul class="list">${hs.slice(0, 60).map((h) => `<li><div class="main"><div class="title">${esc(h.name)}</div><div class="tiny muted">${fmtDate(h.date)}</div></div>
+    <div class="card"><h3>記録</h3>${hs.length ? `<ul class="list">${hs.slice(0, 60).map((h) => `<li><div class="main"><div class="title">${esc(h.name)}</div><div class="tiny muted">${fmtDate(h.date)}${h.theme ? `・お題「${esc(h.theme)}」` : ''}</div></div>
       <button class="btn small ghost" data-del="${h.id}" aria-label="削除">✕</button></li>`).join('')}</ul>` : '<p class="small muted">ルーレットで「これにする！」を押すと記録されます</p>'}</div>`;
-  $$('[data-list]', v).forEach((b) => (b.onclick = () => { ui.list = b.dataset.list; ui.tags = []; picked = null; save(); renderHistory(); }));
+  $$('[data-list]', v).forEach((b) => (b.onclick = () => { histRandom = false; ui.list = b.dataset.list; ui.tags = []; picked = null; save(); renderHistory(); }));
+  $('[data-hrandom]', v).onclick = () => { histRandom = true; renderHistory(); };
   $$('[data-del]', v).forEach((b) => (b.onclick = () => { history = history.filter((h) => h.id !== b.dataset.del); save(); renderHistory(); }));
 }
 
